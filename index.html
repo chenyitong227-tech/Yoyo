@@ -240,6 +240,9 @@
         <button class="ghost" id="todayBtn">今天</button>
         <button class="primary" id="addBtn">+ 添加日程</button>
         <button class="primary" onclick="window.print()">打印 / 导出 PDF</button>
+        <button class="ghost" id="exportBtn" title="导出你所有的增删改为 JSON 文件">导出 JSON</button>
+        <button class="ghost" id="importBtn" title="导入 JSON 覆盖当前修改">导入 JSON</button>
+        <input type="file" id="importInput" accept="application/json,.json" style="display:none" />
         <button class="ghost" id="resetBtn" title="清空所有自定义增删，恢复默认排课">重置自定义</button>
       </div>
     </div>
@@ -306,6 +309,52 @@
       const list = [];
       const pad2 = (n) => String(n).padStart(2, '0');
       const iso = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+
+      // ============ 永久删除清单（从导出 JSON 沉淀过来的 deleted）============
+      // 这些"默认 BATCHES 会生成、但用户已确认删除"的事件不再出现
+      const EXCLUDE_KEYS = new Set([
+        '2026-06-25__18:30__20:00__斯坦星球常规班',
+        '2026-06-30__09:00__12:00__斯坦星球暑假班（第一期）',
+        '2026-06-29__16:30__18:00__虹口百联魔方课',
+        '2026-06-30__16:40__17:40__乐波弯游泳',
+        '2026-07-09__18:30__20:20__乐读语文 三年级夏季长期班',
+        '2026-07-16__18:30__20:00__斯坦星球常规班',
+        '2026-07-23__18:30__20:00__斯坦星球常规班',
+        '2026-07-15__18:30__20:20__乐读语文 三年级夏季长期班',
+        '2026-07-03__16:30__17:30__宝地轮滑',
+        '2026-07-07__16:40__17:40__乐波弯游泳',
+        '2026-07-14__16:40__17:40__乐波弯游泳',
+        '2026-07-21__16:40__17:40__乐波弯游泳',
+        '2026-07-28__16:40__17:40__乐波弯游泳',
+      ]);
+
+      // ============ 永久添加清单（从导出 JSON 沉淀过来的 custom）============
+      // 这些是"用户手动添加或从默认改过来"的事件，视作默认排课的一部分
+      const HARDCODED_CUSTOM = [
+        { title: '眼底照片+OCT检查',              date: '2026-06-24', start: '14:00', end: '15:00', location: '新华医院',   color: '#A7F3D0' },
+        { title: '游泳',                          date: '2026-06-23', start: '14:50', end: '15:50', location: '乐波湾',     color: '#FCD34D' },
+        { title: '跟爸爸妈妈一起玩',              date: '2026-06-26', start: '08:00', end: '20:00', location: '乐高乐园',   color: '#DBEAFE' },
+        { title: '斯坦星球常规班',                date: '2026-06-25', start: '16:30', end: '18:00', location: '',           color: '#67E8F9' },
+        { title: '英语期末考试',                  date: '2026-06-23', start: '08:00', end: '10:00', location: '上实小学部', color: '#FCD34D' },
+        { title: '返校',                          date: '2026-06-24', start: '08:00', end: '11:00', location: '上实小学部', color: '#FCD34D' },
+        { title: '期末学生质量分析',              date: '2026-06-25', start: '08:00', end: '11:00', location: '上实小学部', color: '#FCD34D' },
+        { title: '结业式',                        date: '2026-06-30', start: '08:00', end: '11:00', location: '上实小学部', color: '#FCD34D' },
+        { title: '语文数学期末考试',              date: '2026-06-22', start: '08:00', end: '11:20', location: '上实小学部', color: '#FCD34D' },
+        { title: '斯坦星球暑假班（第一期）',      date: '2026-06-30', start: '16:30', end: '19:30', location: '',           color: '#93C5FD' },
+        { title: '乐读语文 三年级夏季长期班',     date: '2026-07-09', start: '13:30', end: '15:20', location: '',           color: '#C4B5FD' },
+        { title: '斯坦星球常规班',                date: '2026-07-23', start: '16:45', end: '18:15', location: '',           color: '#67E8F9' },
+        { title: '乐读语文 三年级夏季长期班',     date: '2026-07-15', start: '08:20', end: '10:10', location: '',           color: '#C4B5FD' },
+        { title: '斯坦星球常规班（需调课）',      date: '2026-07-15', start: '18:30', end: '20:00', location: '',           color: '#67E8F9' },
+        { title: 'PU英语课',                      date: '2026-07-03', start: '17:00', end: '19:00', location: '',           color: '#FCD34D' },
+        { title: '学乐绘本精讲',                  date: '2026-07-27', start: '09:30', end: '12:00', location: '',           color: '#FCD34D' },
+        { title: '学乐绘本精讲',                  date: '2026-07-30', start: '09:30', end: '12:00', location: '',           color: '#FCD34D' },
+        { title: '学乐绘本精讲',                  date: '2026-07-31', start: '09:30', end: '12:00', location: '',           color: '#FCD34D' },
+        { title: '测试',                          date: '2026-07-10', start: '13:30', end: '15:00', location: '中科超长',   color: '#FCD34D' },
+        { title: '乐波弯游泳',                    date: '2026-07-07', start: '16:00', end: '17:00', location: '',           color: '#A7F3D0' },
+        { title: '乐波湾游泳',                    date: '2026-07-14', start: '16:00', end: '17:00', location: '',           color: '#FCD34D' },
+        { title: '乐波弯游泳',                    date: '2026-07-21', start: '16:00', end: '17:00', location: '',           color: '#A7F3D0' },
+        { title: '乐波弯游泳',                    date: '2026-07-28', start: '16:00', end: '17:00', location: '',           color: '#A7F3D0' },
+      ];
 
       // 批次定义：可以一直往下加，每条独立
       const BATCHES = [
@@ -415,17 +464,34 @@
           for (let d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) {
             if (batch.weekdays.includes(d.getDay())) {
               const day = iso(d);
-              batch.templates.forEach((t) => list.push({ date: day, ...t }));
+              batch.templates.forEach((t) => {
+                const k = `${day}__${t.start}__${t.end}__${t.title}`;
+                if (EXCLUDE_KEYS.has(k)) return;
+                list.push({ date: day, ...t });
+              });
             }
           }
         });
       });
 
-      // 过滤掉用户删除的，再合并用户自定义
+      // 追加已沉淀的自定义事件
+      HARDCODED_CUSTOM.forEach((e) => list.push({ ...e }));
+
+      // 再叠加用户在浏览器里当前的增删（localStorage）
       const deletedSet = new Set(STORE.deleted || []);
       const merged = list.filter((e) => !deletedSet.has(eventKey(e)));
       (STORE.custom || []).forEach((e) => merged.push({ ...e }));
-      return merged;
+
+      // 去重：相同 date + start + end + title 只保留第一条（防止 hardcoded 与 localStorage 撞车）
+      const seen = new Set();
+      const deduped = [];
+      merged.forEach((e) => {
+        const k = eventKey(e);
+        if (seen.has(k)) return;
+        seen.add(k);
+        deduped.push(e);
+      });
+      return deduped;
     })(); }
     let EVENTS = computeEvents();
 
@@ -700,6 +766,55 @@
       saveStore(STORE);
       EVENTS = computeEvents();
       render();
+    };
+
+    // ============ 导出 / 导入 JSON ============
+    document.getElementById('exportBtn').onclick = () => {
+      const payload = {
+        exportedAt: new Date().toISOString(),
+        note: '把这份文件发给 Cursor，我可以帮你写回 index.html 的默认数据里。',
+        store: STORE,       // 你手动增删改的部分
+        allEvents: EVENTS,  // 当前月历渲染的完整事件（默认 + 自定义 - 已删除）
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const now = new Date();
+      a.href = url;
+      a.download = `lin-calendar-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    };
+
+    document.getElementById('importBtn').onclick = () => {
+      document.getElementById('importInput').click();
+    };
+    document.getElementById('importInput').onchange = (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          const s = parsed.store || parsed; // 兼容直接的 store 或包含 store 字段的
+          if (!s || (!Array.isArray(s.custom) && !Array.isArray(s.deleted))) {
+            alert('JSON 结构不对，需要包含 { custom: [...], deleted: [...] }');
+            return;
+          }
+          if (!confirm('确定用这份 JSON 覆盖当前修改？（默认排课不受影响）')) return;
+          STORE = { custom: s.custom || [], deleted: s.deleted || [] };
+          saveStore(STORE);
+          EVENTS = computeEvents();
+          render();
+          alert('已导入');
+        } catch (err) {
+          alert('读取失败：' + err.message);
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = ''; // 允许再次选择同一文件
     };
 
     renderHead();
